@@ -1,0 +1,158 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+<#
+.SYNOPSIS Pester tests for the BBSapi module.
+#>
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '../BBSapi/BBSapi.psd1') -Force
+}
+
+Describe 'HOTP token generation' {
+    InModuleScope BBSapi {
+        It 'produces a token in {id}-{hex} format' {
+            $token = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 0
+            $token | Should -Match '^490-[0-9a-f]{40}$'
+        }
+
+        It 'is deterministic for the same timestamp' {
+            $t1 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 100
+            $t2 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 100
+            $t1 | Should -Be $t2
+        }
+
+        It 'changes at a 120-second window boundary' {
+            $t1 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 119
+            $t2 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 120
+            $t1 | Should -Not -Be $t2
+        }
+
+        It 'matches the reference implementation' {
+            # Independently compute the expected token
+            $secret  = 'deadbeef'
+            $counter = [long](1700000000 / 120)
+            $counterBytes = [BitConverter]::GetBytes($counter)
+            if ([BitConverter]::IsLittleEndian) { [Array]::Reverse($counterBytes) }
+            $hmac    = [System.Security.Cryptography.HMACSHA1]::new(
+                [Text.Encoding]::UTF8.GetBytes($secret))
+            $hex     = ([BitConverter]::ToString($hmac.ComputeHash($counterBytes))).Replace('-','').ToLower()
+            $expected = "490-$hex"
+
+            $actual = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 1700000000
+            $actual | Should -Be $expected
+        }
+    }
+}
+
+Describe 'Connect-BBSapi' {
+    It 'sets session state' {
+        Connect-BBSapi -BaseUrl 'https://test.bbvms.com' -SharedSecret '1-abc'
+        InModuleScope BBSapi { $script:Session | Should -Not -BeNullOrEmpty }
+    }
+
+    It 'trims trailing slash from BaseUrl' {
+        Connect-BBSapi -BaseUrl 'https://test.bbvms.com/' -SharedSecret '1-abc'
+        InModuleScope BBSapi { $script:Session.BaseUrl | Should -Be 'https://test.bbvms.com' }
+    }
+
+    It 'throws for SharedSecret without dash' {
+        { Connect-BBSapi -BaseUrl 'https://x.bbvms.com' -SharedSecret 'nodash' } |
+            Should -Throw
+    }
+}
+
+Describe 'Disconnect-BBSapi' {
+    It 'clears session state' {
+        Connect-BBSapi -BaseUrl 'https://test.bbvms.com' -SharedSecret '1-abc'
+        Disconnect-BBSapi
+        InModuleScope BBSapi { $script:Session | Should -BeNullOrEmpty }
+    }
+}
+
+Describe 'Assert-Connected' {
+    BeforeEach { Disconnect-BBSapi }
+
+    It 'throws when not connected' {
+        { InModuleScope BBSapi { Assert-Connected } } | Should -Throw 'Not connected'
+    }
+}
+
+Describe 'Get-BBSapiViewcountReach' {
+    It 'computes cumulative reach correctly' {
+        # Mock the analytics API response
+        Mock -ModuleName BBSapi Invoke-AnalyticsRequest {
+            [PSCustomObject]@{
+                facets = [PSCustomObject]@{
+                    exactPercentageViewed = @(
+                        [PSCustomObject]@{ value = 10; count = 5 }
+                        [PSCustomObject]@{ value = 40; count = 10 }
+                        [PSCustomObject]@{ value = 80; count = 3 }
+                    )
+                }
+            }
+        }
+        Connect-BBSapi -BaseUrl 'https://test.bbvms.com' -SharedSecret '1-abc'
+
+        $reach = Get-BBSapiViewcountReach -EntityId '1' -FromDate '2026-01-01' -ToDate '2026-03-31' `
+                     -Thresholds @(20, 80)
+
+        # >=20%: count(40)+count(80) = 13
+        $reach[20] | Should -Be 13
+        # >=80%: count(80) = 3
+        $reach[80] | Should -Be 3
+    }
+
+    It 'returns 0 for thresholds with no matching data' {
+        Mock -ModuleName BBSapi Invoke-AnalyticsRequest {
+            [PSCustomObject]@{ facets = [PSCustomObject]@{ exactPercentageViewed = @() } }
+        }
+        Connect-BBSapi -BaseUrl 'https://test.bbvms.com' -SharedSecret '1-abc'
+        $reach = Get-BBSapiViewcountReach -EntityId '1' -FromDate '2026-01-01' -ToDate '2026-03-31'
+        $reach[95] | Should -Be 0
+    }
+}
+
+Describe 'Get-ContentType' {
+    InModuleScope BBSapi {
+        It 'returns correct MIME type for known extensions' {
+            Get-ContentType '.mp4'  | Should -Be 'video/mp4'
+            Get-ContentType '.srt'  | Should -Be 'application/x-subrip'
+            Get-ContentType '.jpg'  | Should -Be 'image/jpeg'
+        }
+
+        It 'falls back to application/octet-stream for unknown extensions' {
+            Get-ContentType '.xyz' | Should -Be 'application/octet-stream'
+        }
+
+        It 'is case-insensitive' {
+            Get-ContentType '.MP4' | Should -Be 'video/mp4'
+        }
+    }
+}
+
+Describe 'Get-BBSapiVersions response shape handling' {
+    BeforeEach { Connect-BBSapi -BaseUrl 'https://test.bbvms.com' -SharedSecret '1-abc' }
+
+    It 'returns array directly when API returns a bare list' {
+        Mock -ModuleName BBSapi Invoke-BBSapiAction { return @(
+            @{ id = 'v1'; date = '2026-01-01'; isLatest = $false }
+            @{ id = 'v2'; date = '2026-02-01'; isLatest = $true }
+        )}
+        $result = Get-BBSapiVersions -Entity lineitem -Id 'my-lineitem'
+        $result.Count | Should -Be 2
+    }
+
+    It 'extracts items from {items:[]} envelope' {
+        Mock -ModuleName BBSapi Invoke-BBSapiAction {
+            return [PSCustomObject]@{ items = @(@{ id = 'v1' }) }
+        }
+        $result = Get-BBSapiVersions -Entity lineitem -Id 'my-lineitem'
+        $result.Count | Should -Be 1
+    }
+
+    It 'throws on unexpected response shape' {
+        Mock -ModuleName BBSapi Invoke-BBSapiAction {
+            return [PSCustomObject]@{ something = 'unexpected' }
+        }
+        { Get-BBSapiVersions -Entity lineitem -Id 'x' } | Should -Throw 'Unexpected versions response'
+    }
+}
