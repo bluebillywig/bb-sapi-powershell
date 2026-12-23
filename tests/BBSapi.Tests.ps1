@@ -10,19 +10,19 @@ BeforeAll {
 Describe 'HOTP token generation' {
     InModuleScope BBSapi {
         It 'produces a token in {id}-{hex} format' {
-            $token = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 0
-            $token | Should -Match '^490-[0-9a-f]{40}$'
+            $token = Get-HotpToken -SharedSecret '123-deadbeef' -Timestamp 0
+            $token | Should -Match '^123-[0-9a-f]{40}$'
         }
 
         It 'is deterministic for the same timestamp' {
-            $t1 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 100
-            $t2 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 100
+            $t1 = Get-HotpToken -SharedSecret '123-deadbeef' -Timestamp 100
+            $t2 = Get-HotpToken -SharedSecret '123-deadbeef' -Timestamp 100
             $t1 | Should -Be $t2
         }
 
         It 'changes at a 120-second window boundary' {
-            $t1 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 119
-            $t2 = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 120
+            $t1 = Get-HotpToken -SharedSecret '123-deadbeef' -Timestamp 119
+            $t2 = Get-HotpToken -SharedSecret '123-deadbeef' -Timestamp 120
             $t1 | Should -Not -Be $t2
         }
 
@@ -35,9 +35,9 @@ Describe 'HOTP token generation' {
             $hmac    = [System.Security.Cryptography.HMACSHA1]::new(
                 [Text.Encoding]::UTF8.GetBytes($secret))
             $hex     = ([BitConverter]::ToString($hmac.ComputeHash($counterBytes))).Replace('-','').ToLower()
-            $expected = "490-$hex"
+            $expected = "123-$hex"
 
-            $actual = Get-HotpToken -SharedSecret '490-deadbeef' -Timestamp 1700000000
+            $actual = Get-HotpToken -SharedSecret '123-deadbeef' -Timestamp 1700000000
             $actual | Should -Be $expected
         }
     }

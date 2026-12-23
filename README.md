@@ -32,7 +32,7 @@ Import-Module ./bb-sapi-powershell/BBSapi/BBSapi.psd1
 
 ```powershell
 # Connect
-Connect-BBSapi -BaseUrl 'https://mypub.bbvms.com' -SharedSecret '490-abc123def...'
+Connect-BBSapi -BaseUrl 'https://mypub.bbvms.com' -SharedSecret '123-abc123def...'
 
 # Fetch a mediaclip
 Get-BBSapiEntity -Entity mediaclip -Id 12345
@@ -55,12 +55,12 @@ The SAPI uses HOTP (HMAC-SHA1) with a 120-second time window.
 
 Obtain your shared secret from: **Account Settings → API Keys → Show Secret**
 
-Format: `{id}-{hex_secret}` — e.g. `490-55c491d354cfefb9b4d26cf22fbdd0a1`
+Format: `{id}-{hex_secret}` — e.g. `123-0123456789abcdef0123456789abcdef`
 
 ```powershell
 # Store securely using SecretManagement (recommended)
 Install-Module Microsoft.PowerShell.SecretManagement
-Set-Secret -Name BBSapiSecret -Secret '490-55c...'
+Set-Secret -Name BBSapiSecret -Secret '123-012...'
 
 Connect-BBSapi -BaseUrl 'https://mypub.bbvms.com' `
                -SharedSecret (Get-Secret -Name BBSapiSecret -AsPlainText)
@@ -191,7 +191,7 @@ exports top N videos with ad metrics and viewcount reach to a CSV file.
 
 ```powershell
 $env:SAPI_BASE_URL      = 'https://mypub.bbvms.com'
-$env:SAPI_SHARED_SECRET = '490-...'
+$env:SAPI_SHARED_SECRET = '123-...'
 .\examples\analytics_export.ps1 -FromDate '2026-01-01' -ToDate '2026-03-31' -TopN 50
 ```
 

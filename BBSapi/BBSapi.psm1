@@ -11,7 +11,7 @@
     as the PHP SDK, Python SDK, and MCP server.
 
 .EXAMPLE
-    Connect-BBSapi -BaseUrl 'https://mypub.bbvms.com' -SharedSecret '490-abc123'
+    Connect-BBSapi -BaseUrl 'https://mypub.bbvms.com' -SharedSecret '123-abc123'
     Get-BBSapiEntity -Entity mediaclip -Id 12345
     Get-BBSapiAnalyticsViews -EntityType mediaclip -FromDate '2026-01-01' -ToDate '2026-03-31'
 #>
@@ -149,7 +149,7 @@ function Connect-BBSapi {
         Obtain from Account Settings → API Keys → Show Secret.
 
     .EXAMPLE
-        Connect-BBSapi -BaseUrl 'https://mypub.bbvms.com' -SharedSecret '490-abc...'
+        Connect-BBSapi -BaseUrl 'https://mypub.bbvms.com' -SharedSecret '123-abc...'
     #>
     [CmdletBinding()]
     param(
