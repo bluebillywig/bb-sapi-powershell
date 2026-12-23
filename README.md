@@ -15,13 +15,7 @@ Requires **PowerShell 7+** (cross-platform: Windows, macOS, Linux).
 
 ## Installation
 
-### From PowerShell Gallery (recommended)
-
-```powershell
-Install-Module -Name BBSapi -Scope CurrentUser
-```
-
-### From source
+The module is not in the PowerShell Gallery yet. Install it from source:
 
 ```powershell
 git clone https://github.com/bluebillywig/bb-sapi-powershell.git
