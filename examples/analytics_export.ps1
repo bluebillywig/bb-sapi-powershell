@@ -8,7 +8,7 @@
 
 .EXAMPLE
     $env:SAPI_BASE_URL     = 'https://mypub.bbvms.com'
-    $env:SAPI_SHARED_SECRET = '490-yoursecret'
+    $env:SAPI_SHARED_SECRET = '123-yoursecret'
     .\analytics_export.ps1
 
 .EXAMPLE
