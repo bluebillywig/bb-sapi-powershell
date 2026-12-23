@@ -272,6 +272,11 @@ function Set-BBSapiEntity {
     <#
     .SYNOPSIS Updates an existing entity.
 
+    .DESCRIPTION
+        SAPI does not keep every field that is left out. For a playlist, send status, cat and,
+        when it is static, listtype and items with every update; for a channel, send status
+        (see the README).
+
     .EXAMPLE
         Set-BBSapiEntity -Entity mediaclip -Id 12345 -Data @{title='New Title'}
     #>
@@ -282,7 +287,15 @@ function Set-BBSapiEntity {
         [Parameter(Mandatory)][hashtable]$Data,
         [hashtable]$Params = @{}
     )
-    Invoke-SapiRequest -Method PUT -Path "/sapi/$Entity/$Id" -Body $Data -QueryParams $Params
+    $body = $Data
+    # SAPI serves these with its playlist controller, which creates a new playlist when the body
+    # has no id, whatever the URL says.
+    if ($Entity -in 'playlist', 'mediacliplist', 'cliplist', 'preset') {
+        $body = $Data.Clone()
+        $body.Remove('id')   # first: assigning would keep the spelling of an existing 'Id' key
+        $body['id'] = $Id
+    }
+    Invoke-SapiRequest -Method PUT -Path "/sapi/$Entity/$Id" -Body $body -QueryParams $Params
 }
 
 function Remove-BBSapiEntity {

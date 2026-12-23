@@ -101,6 +101,30 @@ Get-BBSapiVersions -Entity lineitem -Id starcasino_preroll
 Get-BBSapiVersions -Entity mediaclip -Id 12345
 ```
 
+### Updating a playlist or channel
+
+```powershell
+Set-BBSapiEntity -Entity playlist -Id 12 -Data @{
+    title    = 'Updated Title'
+    status   = 'published'   # see the warning below
+    listtype = 'static'
+    items    = @(@{ id = '123'; type = 'MediaClip' })
+    cat      = @('news')
+}
+```
+
+**Warning:** SAPI does not keep every field that an update leaves out. Send these with every update:
+
+- Playlists: `listtype` (`static`) and `items`, together. When one of the two is missing, a static
+  playlist loses all its items. The `items` of a `Get-BBSapiEntity` leave out projects, so add those yourself.
+- Playlists: `cat` (a list of tag names). Without it the playlist loses its tags.
+- Playlists and channels: `status`. Without it a published playlist or channel becomes a draft.
+
+`Set-BBSapiEntity -Entity playlist` always sends the id in the body too (an `id` in the properties is replaced), because SAPI
+creates a new playlist when the body has none.
+It does the same for the other names of a playlist (`mediacliplist`, `cliplist` and `preset`); other
+entities are sent as given.
+
 ## Analytics
 
 ```powershell
