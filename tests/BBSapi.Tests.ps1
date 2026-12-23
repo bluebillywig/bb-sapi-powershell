@@ -156,3 +156,39 @@ Describe 'Get-BBSapiVersions response shape handling' {
         { Get-BBSapiVersions -Entity lineitem -Id 'x' } | Should -Throw 'Unexpected versions response'
     }
 }
+
+Describe 'Set-BBSapiEntity' {
+    BeforeEach {
+        Connect-BBSapi -BaseUrl 'https://test.bbvms.com' -SharedSecret '1-abc'
+        Mock -ModuleName BBSapi Invoke-RestMethod { }
+    }
+
+    It 'sends the id argument in the body of a <Entity> update' -ForEach @(
+        @{ Entity = 'playlist' }, @{ Entity = 'mediacliplist' }, @{ Entity = 'cliplist' }, @{ Entity = 'preset' }
+    ) {
+        $data = @{ title = 'New' }
+        Set-BBSapiEntity -Entity $Entity -Id 12 -Data $data
+        Should -Invoke -ModuleName BBSapi Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+            $sent = $Body | ConvertFrom-Json -AsHashtable
+            $Method -eq 'PUT' -and $Uri -eq "https://test.bbvms.com/sapi/$Entity/12" -and
+                $sent.Count -eq 2 -and $sent['id'] -ceq '12' -and $sent['title'] -ceq 'New'
+        }
+        $data.Count | Should -Be 1
+    }
+
+    It 'replaces an id in the data, whatever its case, without changing the data' {
+        $data = @{ Id = '999'; title = 'New' }
+        Set-BBSapiEntity -Entity playlist -Id 12 -Data $data
+        Should -Invoke -ModuleName BBSapi Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+            $Body -cmatch '"id":"12"' -and $Body -notmatch '999'
+        }
+        $data['Id'] | Should -Be '999'
+    }
+
+    It 'sends the data of another entity as given' {
+        Set-BBSapiEntity -Entity mediaclip -Id 12 -Data @{ title = 'New' }
+        Should -Invoke -ModuleName BBSapi Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+            $Body -ceq '{"title":"New"}'
+        }
+    }
+}
