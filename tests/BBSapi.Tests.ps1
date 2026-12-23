@@ -135,6 +135,16 @@ Describe 'Get-BBSapiVersions response shape handling' {
         $result.Count | Should -Be 2
     }
 
+    It 'returns the versions of a bare list with <Count> version(s)' -ForEach @(
+        @{ Count = 0; Json = '[]' }
+        @{ Count = 1; Json = '[{"id":"v1","date":"2026-01-01","isLatest":true}]' }
+    ) {
+        Mock -ModuleName BBSapi Invoke-RestMethod { ConvertFrom-Json $Json -NoEnumerate }.GetNewClosure()
+        $result = @(Get-BBSapiVersions -Entity lineitem -Id 'my-lineitem')
+        $result.Count | Should -Be $Count
+        if ($Count) { $result[0].id | Should -Be 'v1' }
+    }
+
     It 'extracts items from {items:[]} envelope' {
         Mock -ModuleName BBSapi Invoke-BBSapiAction {
             return [PSCustomObject]@{ items = @(@{ id = 'v1' }) }

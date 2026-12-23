@@ -371,10 +371,16 @@ function Get-BBSapiVersions {
         [Parameter(Mandatory)][string]$Entity,
         [Parameter(Mandatory)][string]$Id
     )
-    $result = Invoke-BBSapiAction -Entity $Entity -Id $Id -Action versions
-    if ($result -is [array]) { return $result }
-    if ($null -ne $result -and $result.PSObject.Properties['items'] -and $null -ne $result.items) { return $result.items }
-    throw "Unexpected versions response for $Entity/$Id — got: $($result | ConvertTo-Json -Depth 2)"
+    # @(): PowerShell unrolls a returned list, so one version arrives as an object and none as nothing
+    $result = @(Invoke-BBSapiAction -Entity $Entity -Id $Id -Action versions)
+    if ($result.Count -ne 1) { return $result }
+
+    $single = $result[0]
+    if ($null -ne $single) {
+        if ($single.PSObject.Properties['items'] -and $null -ne $single.items) { return $single.items }
+        if ($single.PSObject.Properties['id']) { return $single }
+    }
+    throw "Unexpected versions response for $Entity/$Id — got: $($single | ConvertTo-Json -Depth 2)"
 }
 
 function Invoke-BBSapiRawRequest {
