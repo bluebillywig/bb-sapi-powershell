@@ -273,9 +273,9 @@ function Set-BBSapiEntity {
     .SYNOPSIS Updates an existing entity.
 
     .DESCRIPTION
-        SAPI does not keep every field that is left out. For a playlist, send status, cat and,
-        when it is static, listtype and items with every update; for a channel, send status
-        (see the README).
+        SAPI does not keep every field that is left out. For a playlist, send at least listtype,
+        status, cat and the contents (items or the query) with every update; for a channel, send
+        status (see the README).
 
     .EXAMPLE
         Set-BBSapiEntity -Entity mediaclip -Id 12345 -Data @{title='New Title'}
