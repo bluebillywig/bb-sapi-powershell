@@ -39,7 +39,7 @@ function Get-HotpToken {
     $parts    = $SharedSecret -split '-', 2
     $id       = $parts[0]
     $secret   = $parts[1]
-    $counter  = [long]($Timestamp / 120)
+    $counter  = [long][Math]::Floor($Timestamp / 120)   # a cast alone rounds to the nearest window
 
     # Pack counter as 8-byte big-endian (equivalent to struct.pack(">Q", counter))
     $counterBytes = [BitConverter]::GetBytes($counter)
@@ -373,7 +373,7 @@ function Get-BBSapiVersions {
     )
     $result = Invoke-BBSapiAction -Entity $Entity -Id $Id -Action versions
     if ($result -is [array]) { return $result }
-    if ($null -ne $result.items) { return $result.items }
+    if ($null -ne $result -and $result.PSObject.Properties['items'] -and $null -ne $result.items) { return $result.items }
     throw "Unexpected versions response for $Entity/$Id — got: $($result | ConvertTo-Json -Depth 2)"
 }
 
@@ -625,9 +625,10 @@ function Get-BBSapiViewcountReach {
 
     $result = @{}
     foreach ($t in $Thresholds) {
-        $result[$t] = ($dist.GetEnumerator() | Where-Object { $_.Key -ge $t } |
-                       Measure-Object -Property Value -Sum).Sum
-        if ($null -eq $result[$t]) { $result[$t] = 0 }
+        $result[$t] = 0
+        foreach ($kv in $dist.GetEnumerator()) {
+            if ($kv.Key -ge $t) { $result[$t] += $kv.Value }
+        }
     }
     return $result
 }
