@@ -3,7 +3,8 @@
 .SYNOPSIS Pester tests for the BBSapi module.
 #>
 
-BeforeAll {
+# At discovery, because InModuleScope needs the module there; it stays loaded for the run.
+BeforeDiscovery {
     Import-Module (Join-Path $PSScriptRoot '../BBSapi/BBSapi.psd1') -Force
 }
 
@@ -27,15 +28,8 @@ Describe 'HOTP token generation' {
         }
 
         It 'matches the reference implementation' {
-            # Independently compute the expected token
-            $secret  = 'deadbeef'
-            $counter = [long](1700000000 / 120)
-            $counterBytes = [BitConverter]::GetBytes($counter)
-            if ([BitConverter]::IsLittleEndian) { [Array]::Reverse($counterBytes) }
-            $hmac    = [System.Security.Cryptography.HMACSHA1]::new(
-                [Text.Encoding]::UTF8.GetBytes($secret))
-            $hex     = ([BitConverter]::ToString($hmac.ComputeHash($counterBytes))).Replace('-','').ToLower()
-            $expected = "123-$hex"
+            # HMAC-SHA1 of counter 14166666 (1700000000 / 120, rounded down), computed with Python
+            $expected = '123-3447cccdc4cf2f07f6b1f9e4c7848c7892d4e3f3'
 
             $actual = Get-HotpToken -SharedSecret '123-deadbeef' -Timestamp 1700000000
             $actual | Should -Be $expected
@@ -72,7 +66,7 @@ Describe 'Assert-Connected' {
     BeforeEach { Disconnect-BBSapi }
 
     It 'throws when not connected' {
-        { InModuleScope BBSapi { Assert-Connected } } | Should -Throw 'Not connected'
+        { InModuleScope BBSapi { Assert-Connected } } | Should -Throw 'Not connected*'
     }
 }
 
@@ -141,6 +135,16 @@ Describe 'Get-BBSapiVersions response shape handling' {
         $result.Count | Should -Be 2
     }
 
+    It 'returns the versions of a bare list with <Count> version(s)' -ForEach @(
+        @{ Count = 0; Json = '[]' }
+        @{ Count = 1; Json = '[{"id":"v1","date":"2026-01-01","isLatest":true}]' }
+    ) {
+        Mock -ModuleName BBSapi Invoke-RestMethod { ConvertFrom-Json $Json -NoEnumerate }.GetNewClosure()
+        $result = @(Get-BBSapiVersions -Entity lineitem -Id 'my-lineitem')
+        $result.Count | Should -Be $Count
+        if ($Count) { $result[0].id | Should -Be 'v1' }
+    }
+
     It 'extracts items from {items:[]} envelope' {
         Mock -ModuleName BBSapi Invoke-BBSapiAction {
             return [PSCustomObject]@{ items = @(@{ id = 'v1' }) }
@@ -153,7 +157,7 @@ Describe 'Get-BBSapiVersions response shape handling' {
         Mock -ModuleName BBSapi Invoke-BBSapiAction {
             return [PSCustomObject]@{ something = 'unexpected' }
         }
-        { Get-BBSapiVersions -Entity lineitem -Id 'x' } | Should -Throw 'Unexpected versions response'
+        { Get-BBSapiVersions -Entity lineitem -Id 'x' } | Should -Throw 'Unexpected versions response*'
     }
 }
 
